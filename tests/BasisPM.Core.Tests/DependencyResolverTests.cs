@@ -83,23 +83,24 @@ public sealed class DependencyResolverTests
     }
 
     [Fact]
-    public void Upgrades_when_a_later_request_needs_a_newer_incompatible_major()
+    public void Reports_conflict_when_requests_have_no_shared_version()
     {
         var catalog = Build(("a", "1.0.0", null), ("a", "2.0.0", null));
         var result = NewResolver().Resolve(catalog, new[] { ("a", "^1.0.0"), ("a", "^2.0.0") });
 
-        Assert.True(result.Ok);
-        Assert.Equal("2.0.0", result.Resolved["a"].Version);
+        Assert.False(result.Ok);
+        Assert.Single(result.Conflicts);
+        Assert.Contains("no catalog version satisfies", result.Conflicts[0]);
     }
 
     [Fact]
-    public void Keeps_the_pin_when_it_already_satisfies_a_looser_later_request()
+    public void Picks_highest_version_satisfying_all_requests()
     {
-        var catalog = Build(("a", "1.0.0", null), ("a", "2.0.0", null));
+        var catalog = Build(("a", "1.0.0", null), ("a", "1.4.0", null), ("a", "2.0.0", null));
         var result = NewResolver().Resolve(catalog, new[] { ("a", "^1.0.0"), ("a", ">=1.0.0") });
 
         Assert.True(result.Ok);
-        Assert.Equal("1.0.0", result.Resolved["a"].Version);
+        Assert.Equal("1.4.0", result.Resolved["a"].Version);
     }
 
     [Fact]
@@ -110,7 +111,23 @@ public sealed class DependencyResolverTests
 
         Assert.False(result.Ok);
         Assert.Single(result.Conflicts);
-        Assert.Contains("already pinned", result.Conflicts[0]);
+        Assert.Contains("no catalog version satisfies", result.Conflicts[0]);
+    }
+
+    [Fact]
+    public void Re_resolves_transitive_dependencies_after_a_version_changes()
+    {
+        var catalog = Build(
+            ("a", "1.0.0", new[] { ("b", "^1.0.0") }),
+            ("a", "1.4.0", new[] { ("b", "^2.0.0") }),
+            ("b", "1.0.0", null),
+            ("b", "2.0.0", null));
+
+        var result = NewResolver().Resolve(catalog, new[] { ("a", "^1.0.0") });
+
+        Assert.True(result.Ok, string.Join(" | ", result.Conflicts));
+        Assert.Equal("1.4.0", result.Resolved["a"].Version);
+        Assert.Equal("2.0.0", result.Resolved["b"].Version);
     }
 
     [Fact]

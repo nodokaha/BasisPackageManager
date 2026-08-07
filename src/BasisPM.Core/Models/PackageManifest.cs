@@ -5,7 +5,7 @@ namespace BasisPM.Core.Models;
 public sealed class PackageManifest
 {
     [JsonPropertyName("dependencies")]
-    public Dictionary<string, string> Dependencies { get; set; } = new();
+    public Dictionary<string, string> Dependencies { get; set; } = new(StringComparer.Ordinal);
 
     [JsonPropertyName("scopedRegistries")]
     public List<ScopedRegistry>? ScopedRegistries { get; set; }

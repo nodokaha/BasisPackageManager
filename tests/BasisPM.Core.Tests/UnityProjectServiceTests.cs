@@ -51,6 +51,16 @@ public sealed class UnityProjectServiceTests
     }
 
     [Fact]
+    public void Detect_resolves_nested_project_setup_folder()
+    {
+        using var t = new TempDir();
+        var root = MakeProject(t, Path.Combine("Repo", "Projects", "Basis"));
+        var r = _svc.Detect(t.PathFor("Repo"));
+        Assert.True(r.IsValid);
+        Assert.Equal(root, r.ResolvedPath);
+    }
+
+    [Fact]
     public void Detect_fails_on_empty_path()
     {
         var r = _svc.Detect("");
@@ -110,6 +120,20 @@ public sealed class UnityProjectServiceTests
     {
         using var t = new TempDir();
         await Assert.ThrowsAsync<InvalidOperationException>(() => _svc.LoadAsync(t.Path));
+    }
+
+    [Fact]
+    public async Task LoadAsync_treats_null_dependencies_as_empty_manifest()
+    {
+        using var t = new TempDir();
+        var root = t.PathFor("Proj");
+        t.WriteFile("Proj/Assets/.keep", "");
+        t.WriteFile("Proj/ProjectSettings/ProjectVersion.txt", "m_EditorVersion: 2022.3.1f1\n");
+        t.WriteFile("Proj/Packages/manifest.json", """{ "dependencies": null }""");
+
+        var info = await _svc.LoadAsync(root);
+
+        Assert.Empty(info.Manifest.Dependencies);
     }
 
     [Fact]

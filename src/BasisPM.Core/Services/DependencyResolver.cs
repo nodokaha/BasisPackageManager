@@ -4,16 +4,15 @@ namespace BasisPM.Core.Services;
 
 public sealed class DependencyResolver
 {
-    private readonly CatalogService _catalogService;
-
     public DependencyResolver(CatalogService catalogService)
     {
-        _catalogService = catalogService;
+        ArgumentNullException.ThrowIfNull(catalogService);
     }
 
     public ResolutionResult Resolve(Catalog catalog, IEnumerable<(string Name, string Range)> requested)
     {
         var resolved = new Dictionary<string, CatalogPackageVersion>(StringComparer.Ordinal);
+        var constraints = new Dictionary<string, List<(SemVerRange Range, string Spec, string Origin)>>(StringComparer.Ordinal);
         var missing = new List<string>();
         var conflicts = new List<string>();
 
@@ -27,28 +26,26 @@ public sealed class DependencyResolver
             try { range = SemVerRange.Parse(rangeSpec); }
             catch { conflicts.Add($"{name}: invalid range \"{rangeSpec}\" from {origin}"); continue; }
 
-            var best = _catalogService.FindBest(catalog, name, range);
+            if (!constraints.TryGetValue(name, out var packageConstraints))
+                constraints[name] = packageConstraints = new List<(SemVerRange Range, string Spec, string Origin)>();
+            packageConstraints.Add((range, rangeSpec, origin));
+
+            var best = FindBestSatisfyingAll(catalog, name, packageConstraints.Select(c => c.Range));
             if (best is null)
             {
+                var packageExists = catalog.Packages.ContainsKey(name);
+                if (packageExists && packageConstraints.Count > 1)
+                {
+                    conflicts.Add($"{name}: no catalog version satisfies {Describe(packageConstraints)}");
+                    continue;
+                }
+
                 missing.Add($"{name} {rangeSpec} (from {origin})");
                 continue;
             }
 
-            if (resolved.TryGetValue(name, out var existing))
-            {
-                var existingVer = SemVer.Parse(existing.Version);
-                var bestVer = SemVer.Parse(best.Version);
-                if (bestVer.CompareTo(existingVer) > 0)
-                {
-                    if (!range.Satisfies(existingVer))
-                        resolved[name] = best;
-                }
-                else if (!range.Satisfies(existingVer))
-                {
-                    conflicts.Add($"{name}: {origin} requires {rangeSpec}, already pinned to {existing.Version}");
-                }
+            if (resolved.TryGetValue(name, out var existing) && string.Equals(existing.Version, best.Version, StringComparison.Ordinal))
                 continue;
-            }
 
             resolved[name] = best;
             if (best.Dependencies is null) continue;
@@ -58,6 +55,22 @@ public sealed class DependencyResolver
 
         return new ResolutionResult(resolved, missing, conflicts);
     }
+
+    private static CatalogPackageVersion? FindBestSatisfyingAll(Catalog catalog, string name, IEnumerable<SemVerRange> ranges)
+    {
+        if (!catalog.Packages.TryGetValue(name, out var package)) return null;
+        var constraints = ranges.ToList();
+        return package.Versions
+            .Where(kv => SemVer.TryParse(kv.Key, out _))
+            .Select(kv => (Version: SemVer.Parse(kv.Key), Entry: kv.Value))
+            .Where(candidate => constraints.All(range => range.Satisfies(candidate.Version)))
+            .OrderByDescending(candidate => candidate.Version)
+            .Select(candidate => candidate.Entry)
+            .FirstOrDefault();
+    }
+
+    private static string Describe(IEnumerable<(SemVerRange Range, string Spec, string Origin)> constraints) =>
+        string.Join(", ", constraints.Select(c => $"{c.Spec} from {c.Origin}"));
 }
 
 public sealed record ResolutionResult(

@@ -34,16 +34,43 @@ public sealed class UnityProjectService
 
         try
         {
-            foreach (var sub in Directory.EnumerateDirectories(path))
+            foreach (var sub in EnumerateCandidateProjectFolders(path, maxDepth: 3))
             {
                 if (IsUnityRoot(sub))
-                    return DetectionResult.Ok(sub, $"Resolved into subfolder {Path.GetFileName(sub)}.");
+                    return DetectionResult.Ok(sub, $"Resolved into subfolder {Path.GetRelativePath(path, sub)}.");
             }
         }
         catch { }
 
         return DetectionResult.Fail(IdentifyReason(path));
     }
+
+    private static IEnumerable<string> EnumerateCandidateProjectFolders(string root, int maxDepth)
+    {
+        var queue = new Queue<(string Path, int Depth)>();
+        queue.Enqueue((root, 0));
+
+        while (queue.Count > 0)
+        {
+            var (current, depth) = queue.Dequeue();
+            if (depth >= maxDepth) continue;
+
+            IEnumerable<string> children;
+            try { children = Directory.EnumerateDirectories(current).ToList(); }
+            catch { continue; }
+
+            foreach (var child in children)
+            {
+                var name = Path.GetFileName(child);
+                if (IsIgnoredSearchFolder(name)) continue;
+                yield return child;
+                queue.Enqueue((child, depth + 1));
+            }
+        }
+    }
+
+    private static bool IsIgnoredSearchFolder(string name) =>
+        name is "Library" or "Temp" or "obj" or "bin" or ".git";
 
     private static bool IsUnityRoot(string path)
     {
@@ -89,8 +116,13 @@ public sealed class UnityProjectService
     {
         var manifestPath = Path.Combine(unityProjectPath, "Packages", "manifest.json");
         Directory.CreateDirectory(Path.GetDirectoryName(manifestPath)!);
-        await using var fs = File.Create(manifestPath);
-        await JsonSerializer.SerializeAsync(fs, manifest, JsonOpts, ct).ConfigureAwait(false);
+        manifest.Dependencies ??= new Dictionary<string, string>(StringComparer.Ordinal);
+        var tempPath = manifestPath + ".tmp";
+        await using (var fs = File.Create(tempPath))
+        {
+            await JsonSerializer.SerializeAsync(fs, manifest, JsonOpts, ct).ConfigureAwait(false);
+        }
+        File.Move(tempPath, manifestPath, overwrite: true);
     }
 
     public async Task CreateNewProjectAsync(string rootPath, string unityVersion, CancellationToken ct = default)
@@ -155,7 +187,9 @@ public sealed class UnityProjectService
         var manifestPath = Path.Combine(path, "Packages", "manifest.json");
         if (!File.Exists(manifestPath)) return new PackageManifest();
         await using var fs = File.OpenRead(manifestPath);
-        return await JsonSerializer.DeserializeAsync<PackageManifest>(fs, JsonOpts, ct).ConfigureAwait(false)
-               ?? new PackageManifest();
+        var manifest = await JsonSerializer.DeserializeAsync<PackageManifest>(fs, JsonOpts, ct).ConfigureAwait(false)
+                       ?? new PackageManifest();
+        manifest.Dependencies ??= new Dictionary<string, string>(StringComparer.Ordinal);
+        return manifest;
     }
 }
