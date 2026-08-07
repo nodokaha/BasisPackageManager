@@ -6,7 +6,7 @@ namespace BasisPM.Core.Models;
 /// otherwise <see cref="ExitCode"/> is Unity's process exit code (0 = success) and
 /// <see cref="LogPath"/> points at the captured editor log.
 /// </summary>
-public sealed record UnitySetupRunResult(bool EditorFound, int ExitCode, string? LogPath)
+public sealed record UnitySetupRunResult(bool EditorFound, int ExitCode, string? LogPath, bool LicenseActivationFailed = false)
 {
     public static readonly UnitySetupRunResult NoEditor = new(false, -1, null);
 

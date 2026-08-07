@@ -117,8 +117,18 @@ public sealed partial class UnityHubService
             "-logFile", logPath,
         };
 
-        var (code, _, _) = await RunAsync(exe, args, ct).ConfigureAwait(false);
-        return new UnitySetupRunResult(true, code, logPath);
+        var (code, stdout, stderr) = await RunAsync(exe, args, ct).ConfigureAwait(false);
+        var licenseFailed = code != 0 && IsLicenseActivationFailure(stdout, stderr, TryReadText(logPath));
+        return new UnitySetupRunResult(true, code, logPath, licenseFailed);
+    }
+
+    public static bool IsLicenseActivationFailure(params string?[] logs) =>
+        logs.Any(text => !string.IsNullOrWhiteSpace(text) && LicenseFailureRegex().IsMatch(text));
+
+    private static string? TryReadText(string path)
+    {
+        try { return File.Exists(path) ? File.ReadAllText(path) : null; }
+        catch { return null; }
     }
 
     private static string? ResolveEditorExecutable(string path)
@@ -207,4 +217,7 @@ public sealed partial class UnityHubService
 
     [GeneratedRegex(@"^(?<ver>\S+)\s*(?:\((?<arch>[^)]+)\))?\s*,?\s*installed at\s+(?<path>.+)$")]
     private static partial Regex HubLineRegex();
+
+    [GeneratedRegex(@"(license|licensing|activation|activate).*(failed|missing|invalid|not been activated|no valid|timed-?out)|BatchMode: Unity has not been activated", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex LicenseFailureRegex();
 }

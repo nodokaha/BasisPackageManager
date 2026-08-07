@@ -159,6 +159,14 @@
       "value": "Basis Setup failed (exit code {0}). Log: {1}"
     },
     {
+      "key": "shell.status.assetsLicenseFailed",
+      "value": "Unity needs an activated Personal/Public license before Basis Setup can run. Open Unity Hub, sign in, activate the free license, then retry. Log: {0}"
+    },
+    {
+      "key": "shell.status.assetsLicenseFailedOpenedHub",
+      "value": "Unity needs an activated Personal/Public license before Basis Setup can run. Unity Hub was opened so you can sign in and activate the free license, then retry. Log: {0}"
+    },
+    {
       "key": "shell.status.creatingAssets",
       "value": "Running Basis Setup for {0} (this can take a few minutes)…"
     },

@@ -472,6 +472,13 @@ public sealed class MainWindowViewModel : ObservableObject
                 SetStatus(L.Tr("shell.status.unityNotInstalled", install.UnityVersion), StatusKind.Error);
             else if (result.Success)
                 SetStatus(L.Tr("shell.status.projectSetUp", install.DisplayName), StatusKind.Success);
+            else if (result.LicenseActivationFailed)
+            {
+                if (_hubService.OpenHub(settings.UnityHubPath))
+                    SetStatus(L.Tr("shell.status.assetsLicenseFailedOpenedHub", result.LogPath ?? ""), StatusKind.Error);
+                else
+                    SetStatus(L.Tr("shell.status.assetsLicenseFailed", result.LogPath ?? ""), StatusKind.Error);
+            }
             else
                 SetStatus(L.Tr("shell.status.assetsFailed", result.ExitCode, result.LogPath ?? ""), StatusKind.Error);
         }
