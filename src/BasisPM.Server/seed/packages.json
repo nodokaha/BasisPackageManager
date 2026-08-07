@@ -865,7 +865,7 @@
       "dependency"
     ],
     "source": "official",
-    "gitUrl": "https://github.com/BasisVR/UnityJigglePhysics.git",
+    "gitUrl": "https://github.com/BasisVR/UnityJigglePhysics.git#upm",
     "repoUrl": "https://github.com/BasisVR/UnityJigglePhysics",
     "link": "https://github.com/naelstrof/UnityJigglePhysics",
     "unity": "6000.0",

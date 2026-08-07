@@ -73,6 +73,26 @@ public sealed class PackageRowTests
         Assert.False(noLicense.HasLicense);
     }
 
+    [AvaloniaFact]
+    public void ShouldWriteExplicitVersion_upgrades_template_package_when_required_version_is_newer()
+    {
+        var manifest = new PackageManifest();
+        manifest.Dependencies["com.unity.ugui"] = "1.0.0";
+
+        Assert.True(PackagesViewModel.ShouldWriteExplicitVersion(manifest, "com.unity.ugui", "2.0.0"));
+    }
+
+    [AvaloniaFact]
+    public void ShouldWriteExplicitVersion_keeps_existing_git_or_satisfying_version()
+    {
+        var manifest = new PackageManifest();
+        manifest.Dependencies["com.unity.ugui"] = "2.0.0";
+        manifest.Dependencies["com.git"] = "https://github.com/x/y.git";
+
+        Assert.False(PackagesViewModel.ShouldWriteExplicitVersion(manifest, "com.unity.ugui", "2.0.0"));
+        Assert.False(PackagesViewModel.ShouldWriteExplicitVersion(manifest, "com.git", "2.0.0"));
+    }
+
     [AvaloniaTheory]
     [InlineData("Basis SDK", "B")]
     [InlineData("  spaced name", "S")]

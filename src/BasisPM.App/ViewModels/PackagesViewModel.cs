@@ -959,6 +959,16 @@ public sealed class PackagesViewModel : ObservableObject
         }
     }
 
+    public static bool ShouldWriteExplicitVersion(PackageManifest manifest, string id, string requiredVersion)
+    {
+        if (!manifest.Dependencies.TryGetValue(id, out var current)) return true;
+        if (!SemVer.TryParse(requiredVersion, out var required)) return false;
+        if (!IsSemverRange(current)) return false;
+
+        try { return !SemVerRange.Parse(current).Satisfies(required); }
+        catch { return false; }
+    }
+
     // ===== Mount workflow (absorbed from the former Develop tab) =====
 
     /// <summary>True when git isn't on PATH — mounting and PRs won't work, so a banner offers to install it.</summary>
@@ -1355,7 +1365,10 @@ public sealed class PackagesViewModel : ObservableObject
                 // Resolve the package + its registry dependencies from the catalog…
                 AddCatalogDependencies(target, new[] { (p.Id, string.IsNullOrWhiteSpace(p.Version) ? "*" : p.Version!) });
                 // …otherwise fall back to the declared version so Unity's registry can resolve it.
-                if (!target.Manifest.Dependencies.ContainsKey(p.Id) && !string.IsNullOrWhiteSpace(p.Version))
+                // If a Unity template already pinned an older built-in package (for example
+                // com.unity.ugui 1.0.0), upgrade it when the curated list explicitly requires a
+                // newer exact version; otherwise Unity's resolver reports the git package as invalid.
+                if (!string.IsNullOrWhiteSpace(p.Version) && ShouldWriteExplicitVersion(target.Manifest, p.Id, p.Version!))
                     target.Manifest.Dependencies[p.Id] = p.Version!.Trim();
             }
             await _projectService.SaveManifestAsync(target.UnityProjectPath, target.Manifest);

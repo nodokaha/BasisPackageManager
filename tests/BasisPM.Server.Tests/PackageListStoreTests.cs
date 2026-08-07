@@ -1,3 +1,4 @@
+using System.Text.Json;
 using BasisPM.Server.Services;
 using BasisPM.Server.Tests.Infrastructure;
 using Xunit;
@@ -37,6 +38,33 @@ public sealed class PackageListStoreTests
 
         Assert.Equal("Starter Pack", store.Get("STARTER")!.Name);
         Assert.Null(store.Get("missing"));
+    }
+
+    [Fact]
+    public void Published_seed_pins_upm_safe_jiggle_and_unity_ui_versions()
+    {
+        var seedPath = FindRepoFile("src/BasisPM.Server/seed/packagelists.json");
+        using var doc = JsonDocument.Parse(File.ReadAllText(seedPath));
+        var minimum = doc.RootElement.EnumerateArray().Single(e => e.GetProperty("id").GetString() == "basis-minimum");
+        var packages = minimum.GetProperty("packages").EnumerateArray().ToList();
+
+        var ugui = packages.Single(p => p.GetProperty("id").GetString() == "com.unity.ugui");
+        Assert.Equal("2.0.0", ugui.GetProperty("version").GetString());
+
+        var jiggle = packages.Single(p => p.GetProperty("id").GetString() == "com.gator-dragon-games.jigglephysics");
+        Assert.EndsWith("#upm", jiggle.GetProperty("gitUrl").GetString());
+    }
+
+    private static string FindRepoFile(string relativePath)
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            var candidate = Path.Combine(dir.FullName, relativePath);
+            if (File.Exists(candidate)) return candidate;
+            dir = dir.Parent;
+        }
+        throw new FileNotFoundException(relativePath);
     }
 
     [Fact]
